@@ -1,21 +1,26 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type LoginErrors = {
   email?: string;
   password?: string;
+  form?: string;
 };
 
 const emailPattern = /\S+@\S+\.\S+/;
 
 export default function LoginPage() {
+  const router = useRouter();
   const [errors, setErrors] = useState<LoginErrors>({});
   const [status, setStatus] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setStatus(null);
 
@@ -37,8 +42,29 @@ export default function LoginPage() {
 
     setErrors(nextErrors);
 
-    if (Object.keys(nextErrors).length === 0) {
-      setStatus("This form is a preview. Authentication is not wired yet.");
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        setErrors({ form: error.message });
+        return;
+      }
+
+      setStatus("Logging you in...");
+      router.push("/community");
+    } catch {
+      setErrors({ form: "Something went wrong. Please try again." });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -90,7 +116,7 @@ export default function LoginPage() {
             href="/"
             className="text-sm font-semibold text-charcoal/70 transition hover:text-charcoal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
           >
-            7 Back to the landing page
+            Back to the landing page
           </Link>
         </section>
 
@@ -109,6 +135,7 @@ export default function LoginPage() {
                 aria-describedby={errors.email ? "email-error" : undefined}
                 className="w-full rounded-2xl border border-charcoal/20 bg-cream/70 px-4 py-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
                 placeholder="you@closet.community"
+                disabled={isSubmitting}
               />
               {errors.email ? (
                 <p id="email-error" className="text-xs text-peach" role="alert">
@@ -130,6 +157,7 @@ export default function LoginPage() {
                 aria-describedby={errors.password ? "password-error" : undefined}
                 className="w-full rounded-2xl border border-charcoal/20 bg-cream/70 px-4 py-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
                 placeholder="Your password"
+                disabled={isSubmitting}
               />
               {errors.password ? (
                 <p
@@ -142,11 +170,18 @@ export default function LoginPage() {
               ) : null}
             </div>
 
+            {errors.form ? (
+              <p className="rounded-2xl bg-peach/40 px-4 py-3 text-xs text-charcoal">
+                {errors.form}
+              </p>
+            ) : null}
+
             <button
               type="submit"
-              className="mt-2 rounded-full bg-charcoal px-6 py-3 text-sm font-semibold text-cream transition hover:bg-charcoal/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
+              disabled={isSubmitting}
+              className="mt-2 rounded-full bg-charcoal px-6 py-3 text-sm font-semibold text-cream transition hover:bg-charcoal/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal disabled:cursor-not-allowed disabled:bg-charcoal/70"
             >
-              Log in
+              {isSubmitting ? "Logging in..." : "Log in"}
             </button>
 
             {status ? (

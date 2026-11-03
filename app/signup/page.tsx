@@ -1,23 +1,28 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type SignupErrors = {
   name?: string;
   email?: string;
   password?: string;
   confirmPassword?: string;
+  form?: string;
 };
 
 const emailPattern = /\S+@\S+\.\S+/;
 
 export default function SignupPage() {
+  const router = useRouter();
   const [errors, setErrors] = useState<SignupErrors>({});
   const [status, setStatus] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setStatus(null);
 
@@ -53,10 +58,41 @@ export default function SignupPage() {
 
     setErrors(nextErrors);
 
-    if (Object.keys(nextErrors).length === 0) {
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            name,
+          },
+          emailRedirectTo: `${window.location.origin}/community`,
+        },
+      });
+
+      if (error) {
+        setErrors({ form: error.message });
+        return;
+      }
+
+      if (data.session) {
+        router.push("/community");
+        return;
+      }
+
       setStatus(
-        "This is a preview-only form. Authentication will be connected next."
+        "Check your email to confirm your account. After confirmation, you will land in the community."
       );
+    } catch {
+      setErrors({ form: "Something went wrong. Please try again." });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -89,8 +125,8 @@ export default function SignupPage() {
           </h1>
           <p className="text-sm leading-7 text-charcoal/70 md:text-base">
             Create your account to ask for styling help, vote in polls, and
-            build your style circle. This is a friendly preview until
-            authentication is connected.
+            build your style circle. You will confirm your email before jumping
+            into the community.
           </p>
           <div className="relative overflow-hidden rounded-3xl bg-lilac/60 p-5 shadow-sm">
             <Image
@@ -109,7 +145,7 @@ export default function SignupPage() {
             href="/"
             className="text-sm font-semibold text-charcoal/70 transition hover:text-charcoal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
           >
-            7 Back to the landing page
+            Back to the landing page
           </Link>
         </section>
 
@@ -128,6 +164,7 @@ export default function SignupPage() {
                 aria-describedby={errors.name ? "name-error" : undefined}
                 className="w-full rounded-2xl border border-charcoal/20 bg-cream/70 px-4 py-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
                 placeholder="Avery Chen"
+                disabled={isSubmitting}
               />
               {errors.name ? (
                 <p id="name-error" className="text-xs text-peach" role="alert">
@@ -149,6 +186,7 @@ export default function SignupPage() {
                 aria-describedby={errors.email ? "email-error" : undefined}
                 className="w-full rounded-2xl border border-charcoal/20 bg-cream/70 px-4 py-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
                 placeholder="you@closet.community"
+                disabled={isSubmitting}
               />
               {errors.email ? (
                 <p id="email-error" className="text-xs text-peach" role="alert">
@@ -171,6 +209,7 @@ export default function SignupPage() {
                   aria-describedby={errors.password ? "password-error" : undefined}
                   className="w-full rounded-2xl border border-charcoal/20 bg-cream/70 px-4 py-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
                   placeholder="At least 8 characters"
+                  disabled={isSubmitting}
                 />
                 {errors.password ? (
                   <p
@@ -201,6 +240,7 @@ export default function SignupPage() {
                   }
                   className="w-full rounded-2xl border border-charcoal/20 bg-cream/70 px-4 py-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
                   placeholder="Repeat your password"
+                  disabled={isSubmitting}
                 />
                 {errors.confirmPassword ? (
                   <p
@@ -214,11 +254,18 @@ export default function SignupPage() {
               </div>
             </div>
 
+            {errors.form ? (
+              <p className="rounded-2xl bg-peach/40 px-4 py-3 text-xs text-charcoal">
+                {errors.form}
+              </p>
+            ) : null}
+
             <button
               type="submit"
-              className="mt-2 rounded-full bg-charcoal px-6 py-3 text-sm font-semibold text-cream transition hover:bg-charcoal/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
+              disabled={isSubmitting}
+              className="mt-2 rounded-full bg-charcoal px-6 py-3 text-sm font-semibold text-cream transition hover:bg-charcoal/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal disabled:cursor-not-allowed disabled:bg-charcoal/70"
             >
-              Create my account
+              {isSubmitting ? "Creating account..." : "Create my account"}
             </button>
 
             {status ? (

@@ -1,0 +1,56 @@
+﻿import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+export default async function CommunityPage() {
+  const supabase = createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  async function handleLogout() {
+    "use server";
+    const serverClient = createSupabaseServerClient();
+    await serverClient.auth.signOut();
+    redirect("/login");
+  }
+
+  return (
+    <div className="min-h-screen bg-cream text-charcoal">
+      <header className="border-b border-charcoal/10">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5">
+          <Link
+            href="/"
+            className="text-xl font-semibold tracking-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
+          >
+            closet
+          </Link>
+          <form action={handleLogout}>
+            <button
+              type="submit"
+              className="rounded-full border border-charcoal/30 px-4 py-2 text-sm font-semibold transition hover:bg-charcoal/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
+            >
+              Log out
+            </button>
+          </form>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-16">
+        <span className="text-xs font-semibold uppercase tracking-[0.3em] text-charcoal/60">
+          Community preview
+        </span>
+        <h1 className="font-display text-4xl leading-tight md:text-5xl">
+          You are signed in.
+        </h1>
+        <p className="text-sm leading-7 text-charcoal/70 md:text-base">
+          Welcome, {user.email}. The community feed will live here next.
+        </p>
+      </main>
+    </div>
+  );
+}
