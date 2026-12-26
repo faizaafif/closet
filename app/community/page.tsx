@@ -1,24 +1,16 @@
-﻿import Link from "next/link";
+﻿import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export default async function CommunityPage() {
-  const supabase = createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+async function handleLogout() {
+  "use server";
+  const serverClient = await createSupabaseServerClient();
+  await serverClient.auth.signOut();
+  redirect("/login");
+}
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  async function handleLogout() {
-    "use server";
-    const serverClient = createSupabaseServerClient();
-    await serverClient.auth.signOut();
-    redirect("/login");
-  }
-
+export default function CommunityPage() {
   return (
     <div className="min-h-screen bg-cream text-charcoal">
       <header className="border-b border-charcoal/10">
@@ -47,10 +39,36 @@ export default async function CommunityPage() {
         <h1 className="font-display text-4xl leading-tight md:text-5xl">
           You are signed in.
         </h1>
-        <p className="text-sm leading-7 text-charcoal/70 md:text-base">
-          Welcome, {user.email}. The community feed will live here next.
-        </p>
+        <Suspense
+          fallback={
+            <p className="text-sm leading-7 text-charcoal/40 md:text-base">
+              Loading your profile…
+            </p>
+          }
+        >
+          <Welcome />
+        </Suspense>
       </main>
     </div>
+  );
+}
+
+// Reads the session cookie, so it must render behind a Suspense boundary
+// (required by cacheComponents). proxy.ts already redirects signed-out
+// visitors; the redirect here is a second line of defense.
+async function Welcome() {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  return (
+    <p className="text-sm leading-7 text-charcoal/70 md:text-base">
+      Welcome, {user.email}. The community feed will live here next.
+    </p>
   );
 }
