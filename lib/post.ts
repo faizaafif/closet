@@ -87,7 +87,7 @@ export async function getPostDetail(
     supabase
       .from("posts")
       .select(
-        "id, author_id, caption, occasion, tags, image_paths, created_at, author:profiles(username, display_name)",
+        "id, author_id, caption, occasion, tags, image_paths, created_at, author:profiles!posts_author_id_fkey(username, display_name)",
       )
       .eq("id", postId)
       .maybeSingle()

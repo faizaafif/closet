@@ -30,12 +30,14 @@ export type FeedPage = {
 };
 
 // The columns every post card needs. Used by both the feed and Saved.
-// - `author:profiles(...)` follows the author_id foreign key.
+// - `author:profiles!posts_author_id_fkey(...)` follows the author_id
+//   foreign key. The name is needed because posts and profiles are also
+//   linked through poll_votes and saved_posts.
 // - `comments(count)` / `poll_options(count)` are counted by the database.
 // - `my_save:saved_posts(post_id)` only ever contains YOUR save (RLS),
 //   so a non-empty list means you've saved this post.
 const POST_CARD_COLUMNS =
-  "id, caption, occasion, tags, image_paths, created_at, author:profiles(username, display_name), comments(count), poll_options(count), my_save:saved_posts(post_id)";
+  "id, caption, occasion, tags, image_paths, created_at, author:profiles!posts_author_id_fkey(username, display_name), comments(count), poll_options(count), my_save:saved_posts(post_id)";
 
 type PostRow = {
   id: string;
