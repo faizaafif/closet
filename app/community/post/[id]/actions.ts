@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isValidId } from "@/lib/post";
 import { MAX_COMMENT_LENGTH } from "@/lib/posts";
 
+// Shared result shape for every action on this page.
 export type CommentActionResult = { error?: string };
 
 // Everything here arrives from the browser, so it's validated again on
@@ -13,7 +14,7 @@ export type CommentActionResult = { error?: string };
 export async function addComment(
   postId: string,
   body: string,
-  parentId: string | null
+  parentId: string | null,
 ): Promise<CommentActionResult> {
   const text = body.trim();
   if (!text) return { error: "Write something first." };
@@ -40,7 +41,9 @@ export async function addComment(
   return {};
 }
 
-export async function deleteComment(commentId: string): Promise<CommentActionResult> {
+export async function deleteComment(
+  commentId: string,
+): Promise<CommentActionResult> {
   if (!isValidId(commentId)) {
     return { error: "Something went wrong. Refresh and try again." };
   }
@@ -54,6 +57,58 @@ export async function deleteComment(commentId: string): Promise<CommentActionRes
 
   if (error || count === 0) {
     return { error: "Couldn't delete that comment." };
+  }
+
+  refresh();
+  return {};
+}
+
+export async function votePoll(
+  postId: string,
+  optionId: string,
+): Promise<CommentActionResult> {
+  if (!isValidId(postId) || !isValidId(optionId)) {
+    return { error: "Something went wrong. Refresh and try again." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Please log in again." };
+
+  // "Upsert": add your vote, or change it if you already voted on this
+  // poll (one row per user per poll). RLS checks user_id is really you,
+  // and the database checks the option belongs to this post.
+  const { error } = await supabase
+    .from("poll_votes")
+    .upsert(
+      { post_id: postId, option_id: optionId, user_id: user.id },
+      { onConflict: "post_id,user_id" },
+    );
+
+  if (error) {
+    return { error: "Couldn't save your vote. Please try again." };
+  }
+
+  refresh();
+  return {};
+}
+
+export async function removeVote(postId: string): Promise<CommentActionResult> {
+  if (!isValidId(postId)) {
+    return { error: "Something went wrong. Refresh and try again." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  // RLS means this can only ever delete your own vote.
+  const { error } = await supabase
+    .from("poll_votes")
+    .delete()
+    .eq("post_id", postId);
+
+  if (error) {
+    return { error: "Couldn't remove your vote. Please try again." };
   }
 
   refresh();

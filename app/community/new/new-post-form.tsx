@@ -7,7 +7,10 @@ import { compressImage, MAX_INPUT_BYTES } from "@/lib/images";
 import {
   MAX_CAPTION_LENGTH,
   MAX_IMAGES,
+  MAX_POLL_OPTION_LENGTH,
+  MAX_POLL_OPTIONS,
   MAX_TAGS,
+  MIN_POLL_OPTIONS,
   OCCASIONS,
   POST_IMAGE_BUCKET,
   isOccasion,
@@ -26,6 +29,7 @@ type FormErrors = {
   caption?: string;
   occasion?: string;
   tags?: string;
+  poll?: string;
   form?: string;
 };
 
@@ -45,6 +49,8 @@ export function NewPostForm() {
   const [tagInput, setTagInput] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitStatus, setSubmitStatus] = useState<string | null>(null);
+  const [hasPoll, setHasPoll] = useState(false);
+  const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
 
   const isSubmitting = submitStatus !== null;
   const busy = isSubmitting || isProcessing;
@@ -56,13 +62,17 @@ export function NewPostForm() {
   }, [images]);
   useEffect(() => {
     return () => {
-      imagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl));
+      imagesRef.current.forEach((image) =>
+        URL.revokeObjectURL(image.previewUrl),
+      );
     };
   }, []);
 
   // ---------- Photos ----------
 
-  const handleFilesSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFilesSelected = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = ""; // allow picking the same file again later
     if (files.length === 0) return;
@@ -70,7 +80,9 @@ export function NewPostForm() {
     const room = MAX_IMAGES - images.length;
     const accepted = files.slice(0, room);
     let problem: string | undefined =
-      files.length > room ? `You can add up to ${MAX_IMAGES} photos.` : undefined;
+      files.length > room
+        ? `You can add up to ${MAX_IMAGES} photos.`
+        : undefined;
 
     setIsProcessing(true);
     const added: SelectedImage[] = [];
@@ -110,7 +122,9 @@ export function NewPostForm() {
     if (image) URL.revokeObjectURL(image.previewUrl);
     const remaining = images.filter((item) => item.id !== id);
     setImages(remaining);
-    setActiveIndex((index) => Math.min(index, Math.max(remaining.length - 1, 0)));
+    setActiveIndex((index) =>
+      Math.min(index, Math.max(remaining.length - 1, 0)),
+    );
   };
 
   // ---------- Tags ----------
@@ -131,7 +145,11 @@ export function NewPostForm() {
     if (event.key === "Enter" || event.key === ",") {
       event.preventDefault(); // Enter would otherwise submit the form
       addTag(tagInput);
-    } else if (event.key === "Backspace" && tagInput === "" && tags.length > 0) {
+    } else if (
+      event.key === "Backspace" &&
+      tagInput === "" &&
+      tags.length > 0
+    ) {
       setTags((current) => current.slice(0, -1));
     }
   };
@@ -151,16 +169,27 @@ export function NewPostForm() {
     const trimmedCaption = caption.trim();
     const nextErrors: FormErrors = {};
     if (images.length === 0) nextErrors.images = "Add at least one photo.";
-    if (!trimmedCaption) nextErrors.caption = "Ask a question or describe the look.";
+    if (!trimmedCaption)
+      nextErrors.caption = "Ask a question or describe the look.";
     else if (trimmedCaption.length > MAX_CAPTION_LENGTH)
       nextErrors.caption = `Keep it under ${MAX_CAPTION_LENGTH} characters.`;
     if (!isOccasion(occasion)) nextErrors.occasion = "Pick an occasion.";
+
+    const finalPollOptions = pollOptions.map((option) => option.trim());
+    if (hasPoll) {
+      const lowered = finalPollOptions.map((option) => option.toLowerCase());
+      if (finalPollOptions.some((option) => !option))
+        nextErrors.poll = "Fill in every option, or remove the empty ones.";
+      else if (new Set(lowered).size !== lowered.length)
+        nextErrors.poll = "Each option needs to be different.";
+    }
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
     const supabase = createSupabaseBrowserClient();
     const uploadedPaths: string[] = [];
+    let createdPostId: string | null = null;
 
     try {
       setSubmitStatus("Checking your session…");
@@ -188,18 +217,38 @@ export function NewPostForm() {
 
       // 2. Save the post. RLS checks it's really this user's post.
       setSubmitStatus("Sharing your post…");
-      const { error } = await supabase.from("posts").insert({
-        caption: trimmedCaption,
-        occasion,
-        tags: finalTags,
-        image_paths: uploadedPaths,
-      });
+      const { data: post, error } = await supabase
+        .from("posts")
+        .insert({
+          caption: trimmedCaption,
+          occasion,
+          tags: finalTags,
+          image_paths: uploadedPaths,
+        })
+        .select("id") // return the new post's id, needed for the poll
+        .single();
       if (error) throw error;
+      createdPostId = post.id;
+
+      // 3. Save the poll options, if there's a poll.
+      if (hasPoll) {
+        const { error: pollError } = await supabase.from("poll_options").insert(
+          finalPollOptions.map((label, position) => ({
+            post_id: post.id,
+            position,
+            label,
+          })),
+        );
+        if (pollError) throw pollError;
+      }
 
       router.push("/community");
       router.refresh();
     } catch {
-      // Don't leave orphaned photos behind if something failed midway.
+      // Don't leave a half-finished post or orphaned photos behind.
+      if (createdPostId) {
+        await supabase.from("posts").delete().eq("id", createdPostId);
+      }
       if (uploadedPaths.length > 0) {
         await supabase.storage.from(POST_IMAGE_BUCKET).remove(uploadedPaths);
       }
@@ -239,7 +288,9 @@ export function NewPostForm() {
               aria-describedby={errors.images ? "images-error" : "images-hint"}
               className={`flex aspect-[4/5] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-charcoal/25 bg-cream/70 text-charcoal/70 transition hover:bg-cream ${focusRing}`}
             >
-              <span className="font-display text-2xl text-charcoal">Add photos</span>
+              <span className="font-display text-2xl text-charcoal">
+                Add photos
+              </span>
               <span className="text-sm">
                 {isProcessing ? "Preparing photos…" : "Clothing first."}
               </span>
@@ -333,7 +384,9 @@ export function NewPostForm() {
             maxLength={MAX_CAPTION_LENGTH}
             disabled={isSubmitting}
             aria-invalid={Boolean(errors.caption)}
-            aria-describedby={errors.caption ? "caption-error caption-count" : "caption-count"}
+            aria-describedby={
+              errors.caption ? "caption-error caption-count" : "caption-count"
+            }
             placeholder="How would you style these wide-leg trousers for the office?"
             className={`w-full resize-y rounded-2xl border border-charcoal/20 bg-cream/70 px-4 py-3 text-sm leading-6 ${focusRing}`}
           />
@@ -345,7 +398,10 @@ export function NewPostForm() {
             ) : (
               <span />
             )}
-            <span id="caption-count" className="shrink-0 text-xs text-charcoal/50">
+            <span
+              id="caption-count"
+              className="shrink-0 text-xs text-charcoal/50"
+            >
               {caption.length}/{MAX_CAPTION_LENGTH}
             </span>
           </div>
@@ -369,7 +425,10 @@ export function NewPostForm() {
                   checked={occasion === item.value}
                   onChange={() => {
                     setOccasion(item.value);
-                    setErrors((current) => ({ ...current, occasion: undefined }));
+                    setErrors((current) => ({
+                      ...current,
+                      occasion: undefined,
+                    }));
                   }}
                   disabled={isSubmitting}
                   className="sr-only"
@@ -387,7 +446,8 @@ export function NewPostForm() {
 
         <div className="flex flex-col gap-2">
           <label htmlFor="tag-input" className="text-sm font-semibold">
-            Tags <span className="font-normal text-charcoal/50">(optional)</span>
+            Tags{" "}
+            <span className="font-normal text-charcoal/50">(optional)</span>
           </label>
           <div
             className={`flex flex-wrap items-center gap-2 rounded-2xl border border-charcoal/20 bg-cream/70 px-3 py-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-charcoal`}
@@ -400,7 +460,9 @@ export function NewPostForm() {
                 #{tag}
                 <button
                   type="button"
-                  onClick={() => setTags((current) => current.filter((t) => t !== tag))}
+                  onClick={() =>
+                    setTags((current) => current.filter((t) => t !== tag))
+                  }
                   disabled={isSubmitting}
                   aria-label={`Remove tag ${tag}`}
                   className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-charcoal/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-charcoal"
@@ -418,7 +480,9 @@ export function NewPostForm() {
                 onBlur={() => tagInput && addTag(tagInput)}
                 disabled={isSubmitting}
                 aria-describedby={errors.tags ? "tags-error" : "tags-hint"}
-                placeholder={tags.length === 0 ? "linen, thrifted, y2k" : "Add another"}
+                placeholder={
+                  tags.length === 0 ? "linen, thrifted, y2k" : "Add another"
+                }
                 className="min-w-32 flex-1 bg-transparent py-1 text-sm focus:outline-none"
               />
             ) : null}
@@ -433,6 +497,101 @@ export function NewPostForm() {
             </p>
           )}
         </div>
+
+        <fieldset
+          className="flex flex-col gap-3"
+          aria-describedby={errors.poll ? "poll-error" : undefined}
+        >
+          <legend className="sr-only">Poll</legend>
+          <label className="flex cursor-pointer items-center justify-between gap-4">
+            <span className="text-sm font-semibold">
+              Add a poll{" "}
+              <span className="font-normal text-charcoal/50">(optional)</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={hasPoll}
+              onChange={(event) => {
+                setHasPoll(event.target.checked);
+                setErrors((current) => ({ ...current, poll: undefined }));
+              }}
+              disabled={isSubmitting}
+              className="peer sr-only"
+            />
+            {/* Toggle switch drawn from the hidden checkbox's state */}
+            <span
+              aria-hidden="true"
+              className="relative h-6 w-11 shrink-0 rounded-full bg-charcoal/20 transition peer-checked:bg-charcoal peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-charcoal after:absolute after:left-1 after:top-1 after:h-4 after:w-4 after:rounded-full after:bg-cream after:transition peer-checked:after:translate-x-5"
+            />
+          </label>
+
+          {hasPoll ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-charcoal/60">
+                Your styling question is the poll question. People see results
+                after they vote.
+              </p>
+              {pollOptions.map((option, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <label htmlFor={`poll-option-${index}`} className="sr-only">
+                    Option {index + 1}
+                  </label>
+                  <input
+                    id={`poll-option-${index}`}
+                    value={option}
+                    onChange={(event) =>
+                      setPollOptions((current) =>
+                        current.map((value, i) =>
+                          i === index ? event.target.value : value,
+                        ),
+                      )
+                    }
+                    maxLength={MAX_POLL_OPTION_LENGTH}
+                    disabled={isSubmitting}
+                    placeholder={
+                      index === 0
+                        ? "e.g. Sneakers"
+                        : index === 1
+                          ? "e.g. Loafers"
+                          : `Option ${index + 1}`
+                    }
+                    className={`w-full rounded-2xl border border-charcoal/20 bg-cream/70 px-4 py-2.5 text-sm ${focusRing}`}
+                  />
+                  {pollOptions.length > MIN_POLL_OPTIONS ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPollOptions((current) =>
+                          current.filter((_, i) => i !== index),
+                        )
+                      }
+                      disabled={isSubmitting}
+                      aria-label={`Remove option ${index + 1}`}
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-charcoal/60 hover:bg-charcoal/5 ${focusRing}`}
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+              {pollOptions.length < MAX_POLL_OPTIONS ? (
+                <button
+                  type="button"
+                  onClick={() => setPollOptions((current) => [...current, ""])}
+                  disabled={isSubmitting}
+                  className={`self-start rounded-full px-3 py-1.5 text-sm font-semibold text-charcoal/70 hover:bg-charcoal/5 ${focusRing}`}
+                >
+                  + Add option
+                </button>
+              ) : null}
+              {errors.poll ? (
+                <p id="poll-error" className="text-xs text-peach" role="alert">
+                  {errors.poll}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </fieldset>
 
         {errors.form ? (
           <p className="rounded-2xl bg-peach/20 px-4 py-3 text-sm" role="alert">

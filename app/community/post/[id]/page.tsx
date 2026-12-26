@@ -4,14 +4,18 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getPostDetail } from "@/lib/post";
+import { SaveButton } from "../../save-button";
 import { Comments } from "./comments";
 import { PhotoGallery } from "./photo-gallery";
+import { Poll } from "./poll";
 
 export const metadata = {
   title: "Post · closet",
 };
 
-export default function PostPage({ params }: PageProps<"/community/post/[id]">) {
+export default function PostPage({
+  params,
+}: PageProps<"/community/post/[id]">) {
   return (
     <div className="min-h-screen bg-cream text-charcoal">
       <header className="border-b border-charcoal/10">
@@ -69,21 +73,31 @@ async function PostSection({ postId }: { postId: string }) {
 
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-4">
-          <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-            <span className="font-semibold">{post.author.displayName}</span>
-            <span className="text-charcoal/50">@{post.author.username}</span>
-            <span className="text-charcoal/40" aria-hidden="true">
-              ·
-            </span>
-            <span className="text-charcoal/50">{post.postedAgo}</span>
-          </p>
+          <div className="flex items-center justify-between gap-4">
+            <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+              <span className="font-semibold">{post.author.displayName}</span>
+              <span className="text-charcoal/50">@{post.author.username}</span>
+              <span className="text-charcoal/40" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-charcoal/50">{post.postedAgo}</span>
+            </p>
+            <SaveButton
+              postId={post.id}
+              initialSaved={post.isSaved}
+              variant="full"
+            />
+          </div>
           <h1 className="whitespace-pre-line font-display text-2xl leading-snug md:text-3xl">
             {post.caption}
           </h1>
           {post.tags.length > 0 ? (
             <ul className="flex flex-wrap gap-2" aria-label="Tags">
               {post.tags.map((tag) => (
-                <li key={tag} className="rounded-full bg-sage/70 px-3 py-1 text-xs font-semibold">
+                <li
+                  key={tag}
+                  className="rounded-full bg-sage/70 px-3 py-1 text-xs font-semibold"
+                >
                   #{tag}
                 </li>
               ))}
@@ -91,8 +105,14 @@ async function PostSection({ postId }: { postId: string }) {
           ) : null}
         </div>
 
+        {post.poll ? <Poll postId={post.id} poll={post.poll} /> : null}
+
         <div className="rounded-3xl border border-charcoal/10 bg-white/70 p-6 shadow-sm md:p-8">
-          <Comments postId={post.id} threads={post.threads} commentCount={post.commentCount} />
+          <Comments
+            postId={post.id}
+            threads={post.threads}
+            commentCount={post.commentCount}
+          />
         </div>
       </div>
     </div>

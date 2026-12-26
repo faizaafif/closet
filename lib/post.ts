@@ -16,6 +16,14 @@ export type PostComment = {
 // A top-level comment with its replies (only one level deep).
 export type CommentThread = PostComment & { replies: PostComment[] };
 
+export type Poll = {
+  options: { id: string; label: string; votes: number }[];
+  totalVotes: number;
+  myVoteOptionId: string | null; // null if you haven't voted
+  // Results are shown once you've voted, and always to the post's author.
+  showResults: boolean;
+};
+
 export type PostDetail = {
   id: string;
   caption: string;
@@ -26,10 +34,13 @@ export type PostDetail = {
   postedAgo: string;
   commentCount: number;
   threads: CommentThread[];
+  poll: Poll | null; // null when the post has no poll
+  isSaved: boolean;
 };
 
 type PostRow = {
   id: string;
+  author_id: string;
   caption: string;
   occasion: string;
   tags: string[];
@@ -47,7 +58,8 @@ type CommentRow = {
   author: { username: string; display_name: string } | null;
 };
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isValidId(id: string) {
   return UUID_PATTERN.test(id);
@@ -56,29 +68,57 @@ export function isValidId(id: string) {
 /** Returns null if the post doesn't exist (or the id is malformed). */
 export async function getPostDetail(
   postId: string,
-  currentUserId: string
+  currentUserId: string,
 ): Promise<PostDetail | null> {
   // A malformed id would make Postgres throw; treat it as "not found".
   if (!isValidId(postId)) return null;
 
   const supabase = await createSupabaseServerClient();
 
-  // Fetch the post and its comments at the same time.
-  const [postResult, commentsResult] = await Promise.all([
+  // Fetch the post, comments and poll data all at the same time.
+  const [
+    postResult,
+    commentsResult,
+    optionsResult,
+    myVoteResult,
+    resultsResult,
+    savedResult,
+  ] = await Promise.all([
     supabase
       .from("posts")
       .select(
-        "id, caption, occasion, tags, image_paths, created_at, author:profiles(username, display_name)"
+        "id, author_id, caption, occasion, tags, image_paths, created_at, author:profiles(username, display_name)",
       )
       .eq("id", postId)
       .maybeSingle()
       .overrideTypes<PostRow, { merge: false }>(),
     supabase
       .from("comments")
-      .select("id, body, parent_id, author_id, created_at, author:profiles(username, display_name)")
+      .select(
+        "id, body, parent_id, author_id, created_at, author:profiles(username, display_name)",
+      )
       .eq("post_id", postId)
       .order("created_at", { ascending: true })
       .overrideTypes<CommentRow[], { merge: false }>(),
+    supabase
+      .from("poll_options")
+      .select("id, label")
+      .eq("post_id", postId)
+      .order("position", { ascending: true }),
+    // RLS only ever returns your own vote.
+    supabase
+      .from("poll_votes")
+      .select("option_id")
+      .eq("post_id", postId)
+      .maybeSingle(),
+    // Totals per option (never who voted).
+    supabase.rpc("poll_results", { target_post_id: postId }),
+    // RLS only ever returns your own save.
+    supabase
+      .from("saved_posts")
+      .select("post_id")
+      .eq("post_id", postId)
+      .maybeSingle(),
   ]);
 
   const post = postResult.data;
@@ -113,18 +153,49 @@ export async function getPostDetail(
     }
   }
 
+  let poll: Poll | null = null;
+  const optionRows = (optionsResult.data ?? []) as {
+    id: string;
+    label: string;
+  }[];
+  if (optionRows.length > 0) {
+    const votesByOption = new Map<string, number>(
+      (
+        (resultsResult.data ?? []) as { option_id: string; votes: number }[]
+      ).map((row) => [row.option_id, Number(row.votes)]),
+    );
+    const options = optionRows.map((option) => ({
+      id: option.id,
+      label: option.label,
+      votes: votesByOption.get(option.id) ?? 0,
+    }));
+    const myVoteOptionId =
+      (myVoteResult.data as { option_id: string } | null)?.option_id ?? null;
+    poll = {
+      options,
+      totalVotes: options.reduce((sum, option) => sum + option.votes, 0),
+      myVoteOptionId,
+      showResults: myVoteOptionId !== null || post.author_id === currentUserId,
+    };
+  }
+
   return {
     id: post.id,
     caption: post.caption,
     occasionLabel:
-      OCCASIONS.find((item) => item.value === post.occasion)?.label ?? post.occasion,
+      OCCASIONS.find((item) => item.value === post.occasion)?.label ??
+      post.occasion,
     tags: post.tags,
     imageUrls: post.image_paths.map(
-      (path) => supabase.storage.from(POST_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl
+      (path) =>
+        supabase.storage.from(POST_IMAGE_BUCKET).getPublicUrl(path).data
+          .publicUrl,
     ),
     author: toAuthor(post.author),
     postedAgo: formatTimeAgo(new Date(post.created_at).getTime(), now),
     commentCount: rows.length,
     threads,
+    poll,
+    isSaved: savedResult.data !== null,
   };
 }

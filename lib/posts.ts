@@ -42,3 +42,8 @@ export function normalizeTag(raw: string): string {
 
 // Must match the check on comments.body in the comments migration.
 export const MAX_COMMENT_LENGTH = 1000;
+
+// Polls. Must match the checks in the polls migration.
+export const MIN_POLL_OPTIONS = 2;
+export const MAX_POLL_OPTIONS = 4;
+export const MAX_POLL_OPTION_LENGTH = 60;

@@ -2,17 +2,22 @@
 
 import { useState, useTransition } from "react";
 import type { FeedPost } from "@/lib/feed";
-import { loadMorePosts } from "./actions";
+import { loadMorePosts, type FeedSource } from "./actions";
 import { PostCard } from "./post-card";
 
 type FeedProps = {
   initialPosts: FeedPost[];
   initialCursor: string | null;
+  source?: FeedSource; // which list "Load more" continues
 };
 
 // The first page is rendered on the server; this component keeps the
 // list in state so "Load more" can append older posts underneath.
-export function Feed({ initialPosts, initialCursor }: FeedProps) {
+export function Feed({
+  initialPosts,
+  initialCursor,
+  source = "feed",
+}: FeedProps) {
   const [posts, setPosts] = useState(initialPosts);
   const [cursor, setCursor] = useState(initialCursor);
   const [loadError, setLoadError] = useState(false);
@@ -22,7 +27,7 @@ export function Feed({ initialPosts, initialCursor }: FeedProps) {
     if (!cursor) return;
     setLoadError(false);
     startTransition(async () => {
-      const page = await loadMorePosts(cursor);
+      const page = await loadMorePosts(cursor, source);
       if (page.error) {
         setLoadError(true);
         return;
@@ -64,7 +69,9 @@ export function Feed({ initialPosts, initialCursor }: FeedProps) {
           ) : null}
         </div>
       ) : posts.length > 0 ? (
-        <p className="text-center text-sm text-charcoal/50">You&apos;re all caught up.</p>
+        <p className="text-center text-sm text-charcoal/50">
+          You&apos;re all caught up.
+        </p>
       ) : null}
     </div>
   );
