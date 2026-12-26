@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import type { CommentThread, PostComment } from "@/lib/post";
 import { MAX_COMMENT_LENGTH } from "@/lib/posts";
 import { addComment, deleteComment } from "./actions";
@@ -16,9 +17,10 @@ type CommentsProps = {
 
 export function Comments({ postId, threads, commentCount }: CommentsProps) {
   // Which thread's reply box is open (only one at a time).
-  const [replyingTo, setReplyingTo] = useState<{ threadId: string; mention: string } | null>(
-    null
-  );
+  const [replyingTo, setReplyingTo] = useState<{
+    threadId: string;
+    mention: string;
+  } | null>(null);
 
   return (
     <section aria-labelledby="comments-heading" className="flex flex-col gap-6">
@@ -42,11 +44,15 @@ export function Comments({ postId, threads, commentCount }: CommentsProps) {
               <CommentItem
                 comment={thread}
                 onReply={() =>
-                  setReplyingTo({ threadId: thread.id, mention: thread.author.username })
+                  setReplyingTo({
+                    threadId: thread.id,
+                    mention: thread.author.username,
+                  })
                 }
               />
 
-              {thread.replies.length > 0 || replyingTo?.threadId === thread.id ? (
+              {thread.replies.length > 0 ||
+              replyingTo?.threadId === thread.id ? (
                 <div className="ml-4 flex flex-col gap-4 border-l-2 border-sage pl-4 md:ml-6 md:pl-6">
                   {thread.replies.length > 0 ? (
                     <ul className="flex flex-col gap-4" aria-label="Replies">
@@ -95,12 +101,21 @@ export function Comments({ postId, threads, commentCount }: CommentsProps) {
   );
 }
 
-function CommentItem({ comment, onReply }: { comment: PostComment; onReply: () => void }) {
+function CommentItem({
+  comment,
+  onReply,
+}: {
+  comment: PostComment;
+  onReply: () => void;
+}) {
   const [isDeleting, startDelete] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   const handleDelete = () => {
-    if (!window.confirm("Delete this comment? Replies to it will be deleted too.")) return;
+    if (
+      !window.confirm("Delete this comment? Replies to it will be deleted too.")
+    )
+      return;
     setError(null);
     startDelete(async () => {
       const result = await deleteComment(comment.id);
@@ -109,18 +124,31 @@ function CommentItem({ comment, onReply }: { comment: PostComment; onReply: () =
   };
 
   return (
-    <article className={`flex flex-col gap-2 ${isDeleting ? "opacity-50" : ""}`}>
+    <article
+      className={`flex flex-col gap-2 ${isDeleting ? "opacity-50" : ""}`}
+    >
       <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-        <span className="font-semibold">{comment.author.displayName}</span>
-        <span className="text-charcoal/50">@{comment.author.username}</span>
+        <Link
+          href={`/community/u/${comment.author.username}`}
+          className={`flex flex-wrap items-baseline gap-x-2 rounded hover:underline ${focusRing}`}
+        >
+          <span className="font-semibold">{comment.author.displayName}</span>
+          <span className="text-charcoal/50">@{comment.author.username}</span>
+        </Link>
         <span className="text-charcoal/40" aria-hidden="true">
           ·
         </span>
         <span className="text-charcoal/50">{comment.postedAgo}</span>
       </p>
-      <p className="whitespace-pre-line text-sm leading-6 text-charcoal/85">{comment.body}</p>
+      <p className="whitespace-pre-line text-sm leading-6 text-charcoal/85">
+        {comment.body}
+      </p>
       <div className="flex gap-4 text-xs font-semibold text-charcoal/60">
-        <button type="button" onClick={onReply} className={`hover:text-charcoal ${focusRing}`}>
+        <button
+          type="button"
+          onClick={onReply}
+          className={`hover:text-charcoal ${focusRing}`}
+        >
           Reply
         </button>
         {comment.isOwn ? (
@@ -210,7 +238,11 @@ function CommentForm({
         className={`w-full resize-y rounded-2xl border border-charcoal/20 bg-cream/70 px-4 py-3 text-sm leading-6 ${focusRing}`}
       />
       {error ? (
-        <p id={`${inputId}-error`} className="text-xs text-charcoal/70" role="alert">
+        <p
+          id={`${inputId}-error`}
+          className="text-xs text-charcoal/70"
+          role="alert"
+        >
           {error}
         </p>
       ) : null}

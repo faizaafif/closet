@@ -78,8 +78,14 @@ function toFeedPost(row: PostRow, supabase: Supabase, now: number): FeedPost {
   };
 }
 
-/** The community feed: everyone's posts, newest first. */
-export async function getFeedPage(cursor?: string): Promise<FeedPage> {
+/**
+ * Posts, newest first: everyone's (the community feed), or only one
+ * person's when authorId is given (their profile page).
+ */
+export async function getFeedPage(
+  cursor?: string,
+  authorId?: string,
+): Promise<FeedPage> {
   const supabase = await createSupabaseServerClient();
 
   let query = supabase
@@ -91,6 +97,9 @@ export async function getFeedPage(cursor?: string): Promise<FeedPage> {
 
   if (cursor) {
     query = query.lt("created_at", cursor);
+  }
+  if (authorId) {
+    query = query.eq("author_id", authorId);
   }
 
   const { data, error } = await query.overrideTypes<

@@ -1,19 +1,15 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-
-async function handleLogout() {
-  "use server";
-  const serverClient = await createSupabaseServerClient();
-  await serverClient.auth.signOut();
-  redirect("/login");
-}
 
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal";
 
-// Header for signed-in pages (feed, saved).
-export function CommunityHeader({ current }: { current?: "feed" | "saved" }) {
+// Header for signed-in pages (feed, saved, profiles).
+// Log out lives on your own profile page.
+export function CommunityHeader({
+  current,
+}: {
+  current?: "feed" | "saved" | "profile";
+}) {
   return (
     <header className="border-b border-charcoal/10">
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 py-5">
@@ -31,20 +27,20 @@ export function CommunityHeader({ current }: { current?: "feed" | "saved" }) {
           >
             Saved
           </Link>
+          {/* /community/me redirects to your own /community/u/<username> */}
+          <Link
+            href="/community/me"
+            aria-current={current === "profile" ? "page" : undefined}
+            className={`rounded-full px-3 py-2 text-sm font-semibold transition hover:bg-charcoal/5 aria-[current=page]:bg-charcoal/10 ${focusRing}`}
+          >
+            Profile
+          </Link>
           <Link
             href="/community/new"
             className={`rounded-full bg-charcoal px-4 py-2 text-sm font-semibold text-cream transition hover:bg-charcoal/90 ${focusRing}`}
           >
             New post
           </Link>
-          <form action={handleLogout}>
-            <button
-              type="submit"
-              className={`rounded-full border border-charcoal/30 px-4 py-2 text-sm font-semibold transition hover:bg-charcoal/5 ${focusRing}`}
-            >
-              Log out
-            </button>
-          </form>
         </nav>
       </div>
     </header>

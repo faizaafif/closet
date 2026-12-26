@@ -75,8 +75,15 @@ async function PostSection({ postId }: { postId: string }) {
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-4">
             <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-              <span className="font-semibold">{post.author.displayName}</span>
-              <span className="text-charcoal/50">@{post.author.username}</span>
+              <Link
+                href={`/community/u/${post.author.username}`}
+                className="flex flex-wrap items-baseline gap-x-2 rounded hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
+              >
+                <span className="font-semibold">{post.author.displayName}</span>
+                <span className="text-charcoal/50">
+                  @{post.author.username}
+                </span>
+              </Link>
               <span className="text-charcoal/40" aria-hidden="true">
                 ·
               </span>

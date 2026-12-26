@@ -4,7 +4,9 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getFeedPage, getSavedPage, type FeedPage } from "@/lib/feed";
 import { isValidId } from "@/lib/post";
 
-export type FeedSource = "feed" | "saved";
+// Which list "Load more" continues: the feed, your saved posts, or one
+// person's posts ("author:<their user id>").
+export type FeedSource = "feed" | "saved" | `author:${string}`;
 
 // Called by the "Load more" button, on both the feed and the Saved page.
 // Runs on the server with the user's session, so RLS still applies.
@@ -16,7 +18,15 @@ export async function loadMorePosts(
   if (Number.isNaN(Date.parse(cursor))) {
     return { posts: [], nextCursor: null, error: true };
   }
-  return source === "saved" ? getSavedPage(cursor) : getFeedPage(cursor);
+  if (source === "saved") return getSavedPage(cursor);
+  if (source.startsWith("author:")) {
+    const authorId = source.slice("author:".length);
+    if (!isValidId(authorId)) {
+      return { posts: [], nextCursor: null, error: true };
+    }
+    return getFeedPage(cursor, authorId);
+  }
+  return getFeedPage(cursor);
 }
 
 export type SaveResult = { error?: string };
