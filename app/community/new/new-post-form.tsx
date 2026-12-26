@@ -241,7 +241,7 @@ export function NewPostForm() {
             >
               <span className="font-display text-2xl text-charcoal">Add photos</span>
               <span className="text-sm">
-                {isProcessing ? "Preparing photos…" : "Clothing first. Faces optional."}
+                {isProcessing ? "Preparing photos…" : "Clothing first."}
               </span>
             </button>
           )}
@@ -311,7 +311,7 @@ export function NewPostForm() {
           </p>
         ) : (
           <p id="images-hint" className="text-xs text-charcoal/60">
-            Up to {MAX_IMAGES} photos. They&apos;re resized before upload.
+            Up to {MAX_IMAGES} photos.
           </p>
         )}
       </section>

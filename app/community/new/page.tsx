@@ -37,7 +37,6 @@ export default function NewPostPage() {
           </h1>
           <p className="max-w-xl text-sm leading-7 text-charcoal/70 md:text-base">
             Share a piece or an outfit and ask how people would style it.
-            Your clothes are the focus. Faces are optional.
           </p>
         </div>
 
