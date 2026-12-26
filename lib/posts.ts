@@ -39,3 +39,6 @@ export function normalizeTag(raw: string): string {
     .replace(/^-|-$/g, "")
     .slice(0, MAX_TAG_LENGTH);
 }
+
+// Must match the check on comments.body in the comments migration.
+export const MAX_COMMENT_LENGTH = 1000;

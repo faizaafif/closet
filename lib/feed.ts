@@ -1,5 +1,6 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { OCCASIONS, POST_IMAGE_BUCKET } from "@/lib/posts";
+import { formatTimeAgo } from "@/lib/time";
 
 // Server-side only: reads the feed with the signed-in user's session,
 // so RLS decides what they're allowed to see.
@@ -15,6 +16,7 @@ export type FeedPost = {
   imageUrls: string[];
   author: { username: string; displayName: string };
   postedAgo: string; // "3h", "2d"…
+  commentCount: number;
 };
 
 export type FeedPage = {
@@ -33,6 +35,7 @@ type PostRow = {
   image_paths: string[];
   created_at: string;
   author: { username: string; display_name: string } | null;
+  comments: { count: number }[];
 };
 
 export async function getFeedPage(cursor?: string): Promise<FeedPage> {
@@ -43,7 +46,7 @@ export async function getFeedPage(cursor?: string): Promise<FeedPage> {
     // `author:profiles(...)` follows the author_id foreign key, so each
     // post comes back with its author's profile in the same request.
     .select(
-      "id, caption, occasion, tags, image_paths, created_at, author:profiles(username, display_name)"
+      "id, caption, occasion, tags, image_paths, created_at, author:profiles(username, display_name), comments(count)"
     )
     .order("created_at", { ascending: false })
     // Ask for one extra row: if it comes back, there's another page.
@@ -77,6 +80,9 @@ export async function getFeedPage(cursor?: string): Promise<FeedPage> {
       displayName: row.author?.display_name ?? "Someone",
     },
     postedAgo: formatTimeAgo(new Date(row.created_at).getTime(), now),
+    // `comments(count)` returns [{ count: n }]: counted by the database,
+    // without downloading the comments themselves.
+    commentCount: row.comments[0]?.count ?? 0,
   }));
 
   return {
@@ -84,20 +90,4 @@ export async function getFeedPage(cursor?: string): Promise<FeedPage> {
     nextCursor: hasMore ? rows[rows.length - 1].created_at : null,
     error: false,
   };
-}
-
-function formatTimeAgo(then: number, now: number) {
-  const seconds = Math.max(0, Math.floor((now - then) / 1000));
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d`;
-  const weeks = Math.floor(days / 7);
-  if (days < 30) return `${weeks}w`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mo`;
-  return `${Math.floor(days / 365)}y`;
 }
