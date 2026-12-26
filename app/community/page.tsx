@@ -1,6 +1,7 @@
 ﻿import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 async function handleLogout() {
@@ -57,6 +58,10 @@ export default function CommunityPage() {
 // (required by cacheComponents). proxy.ts already redirects signed-out
 // visitors; the redirect here is a second line of defense.
 async function Welcome() {
+  // The session check reads the current time (to see if the login has
+  // expired), which Next won't allow while pre-rendering. connection()
+  // makes everything below run only for a real request.
+  await connection();
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },

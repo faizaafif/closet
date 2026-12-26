@@ -72,7 +72,7 @@ export default function SignupPage() {
           data: {
             name,
           },
-          emailRedirectTo: `${window.location.origin}/community`,
+          emailRedirectTo: `${window.location.origin}/auth/confirm?next=/community`,
         },
       });
 
