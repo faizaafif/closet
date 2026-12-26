@@ -71,9 +71,27 @@ async function Welcome() {
     redirect("/login");
   }
 
+  // RLS lets signed-in users read profiles, so this is a normal query.
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("username, display_name")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (!profile) {
+    // Only happens if the profiles migration hasn't been run yet.
+    return (
+      <p className="text-sm leading-7 text-charcoal/70 md:text-base">
+        Welcome, {user.email}. Your profile isn&apos;t set up yet.
+      </p>
+    );
+  }
+
   return (
     <p className="text-sm leading-7 text-charcoal/70 md:text-base">
-      Welcome, {user.email}. The community feed will live here next.
+      Welcome, <span className="font-semibold text-charcoal">{profile.display_name}</span>{" "}
+      <span className="text-charcoal/50">@{profile.username}</span>. The community
+      feed will live here next.
     </p>
   );
 }

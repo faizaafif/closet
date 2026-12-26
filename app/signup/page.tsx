@@ -8,6 +8,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type SignupErrors = {
   name?: string;
+  username?: string;
   email?: string;
   password?: string;
   confirmPassword?: string;
@@ -15,6 +16,8 @@ type SignupErrors = {
 };
 
 const emailPattern = /\S+@\S+\.\S+/;
+// Must match the rule in the profiles table (supabase/migrations).
+const usernamePattern = /^[a-z0-9_.]{3,20}$/;
 
 export default function SignupPage() {
   const router = useRouter();
@@ -28,6 +31,10 @@ export default function SignupPage() {
 
     const formData = new FormData(event.currentTarget);
     const name = String(formData.get("name") || "").trim();
+    const username = String(formData.get("username") || "")
+      .trim()
+      .replace(/^@/, "")
+      .toLowerCase();
     const email = String(formData.get("email") || "").trim();
     const password = String(formData.get("password") || "");
     const confirmPassword = String(formData.get("confirmPassword") || "");
@@ -36,6 +43,15 @@ export default function SignupPage() {
 
     if (!name) {
       nextErrors.name = "Please add your name.";
+    } else if (name.length > 50) {
+      nextErrors.name = "Keep your name under 50 characters.";
+    }
+
+    if (!username) {
+      nextErrors.username = "Pick a username.";
+    } else if (!usernamePattern.test(username)) {
+      nextErrors.username =
+        "Use 3–20 characters: letters, numbers, underscores, or periods.";
     }
 
     if (!email) {
@@ -65,12 +81,31 @@ export default function SignupPage() {
     setIsSubmitting(true);
     try {
       const supabase = createSupabaseBrowserClient();
+
+      // Check the username is free before creating the account.
+      const { data: isAvailable, error: usernameError } = await supabase.rpc(
+        "username_available",
+        { name: username }
+      );
+
+      if (usernameError) {
+        setErrors({ form: "Couldn't check that username. Please try again." });
+        return;
+      }
+
+      if (!isAvailable) {
+        setErrors({ username: "That username is taken. Try another." });
+        return;
+      }
+
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
+          // Read by the database trigger that creates the profile.
           data: {
             name,
+            username,
           },
           emailRedirectTo: `${window.location.origin}/auth/confirm?next=/community`,
         },
@@ -171,6 +206,42 @@ export default function SignupPage() {
                   {errors.name}
                 </p>
               ) : null}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="username" className="text-sm font-semibold">
+                Username
+              </label>
+              <div className="flex items-center rounded-2xl border border-charcoal/20 bg-cream/70 focus-within:outline focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-charcoal">
+                <span className="pl-4 text-sm text-charcoal/50" aria-hidden="true">
+                  @
+                </span>
+                <input
+                  id="username"
+                  name="username"
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={21}
+                  aria-invalid={Boolean(errors.username)}
+                  aria-describedby={
+                    errors.username ? "username-error" : "username-hint"
+                  }
+                  className="w-full rounded-2xl bg-transparent py-3 pl-1 pr-4 text-sm focus:outline-none"
+                  placeholder="avery.styles"
+                  disabled={isSubmitting}
+                />
+              </div>
+              {errors.username ? (
+                <p id="username-error" className="text-xs text-peach" role="alert">
+                  {errors.username}
+                </p>
+              ) : (
+                <p id="username-hint" className="text-xs text-charcoal/60">
+                  How people find and mention you. You can&apos;t use spaces.
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col gap-2">
