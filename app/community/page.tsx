@@ -22,14 +22,22 @@ export default function CommunityPage() {
           >
             closet
           </Link>
-          <form action={handleLogout}>
-            <button
-              type="submit"
-              className="rounded-full border border-charcoal/30 px-4 py-2 text-sm font-semibold transition hover:bg-charcoal/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
+          <div className="flex items-center gap-3">
+            <Link
+              href="/community/new"
+              className="rounded-full bg-charcoal px-4 py-2 text-sm font-semibold text-cream transition hover:bg-charcoal/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
             >
-              Log out
-            </button>
-          </form>
+              New post
+            </Link>
+            <form action={handleLogout}>
+              <button
+                type="submit"
+                className="rounded-full border border-charcoal/30 px-4 py-2 text-sm font-semibold transition hover:bg-charcoal/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-charcoal"
+              >
+                Log out
+              </button>
+            </form>
+          </div>
         </div>
       </header>
 
